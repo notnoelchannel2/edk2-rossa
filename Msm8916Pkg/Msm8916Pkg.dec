@@ -199,6 +199,19 @@
   # hardcoding it. For devices sold with different RAM sizes / layouts.
   gQcomTokenSpaceGuid.PcdRamFromDeviceTree|FALSE|BOOLEAN|0x00000333
 
+  # A53 cluster clock set in PEI from the A53 PLL (multiple of 19.2 MHz,
+  # e.g. 998400). 0 = keep what the bootloader left.
+  gQcomTokenSpaceGuid.PcdCpuFrequencyKhz|0|UINT32|0x00000334
+
+  # Physical address of a shared RAM log every SerialPortWrite also appends
+  # to (DEBUG builds: the whole debug log), readable from the diagnostics
+  # app. Needs a reserved, uncached memory map region. 0 = off.
+  gQcomTokenSpaceGuid.PcdFwLogBase|0|UINT64|0x00000335
+  gQcomTokenSpaceGuid.PcdFwLogSize|0|UINT32|0x00000336
+
+  # Name the diagnostics app shows (and the boot menu entry)
+  gQcomTokenSpaceGuid.PcdDiagAppName|"RossaDiag"|VOID*|0x00000337
+
 [PcdsFeatureFlag.common]
   # MMCHSDxe
   gQcomTokenSpaceGuid.PcdMmcAdmSupport|FALSE|BOOLEAN|0x00010001

@@ -22,6 +22,7 @@
 
 #include "PrePi.h"
 #include "MDPRegs.h"
+#include <Library/FwLog.h>
 
 #define IS_XIP()  (((UINT64)FixedPcdGet64 (PcdFdBaseAddress) > mSystemMemoryEnd) ||\
                   ((FixedPcdGet64 (PcdFdBaseAddress) + FixedPcdGet32 (PcdFdSize)) <= FixedPcdGet64 (PcdSystemMemoryBase)))
@@ -282,7 +283,8 @@ PrePiMain (
   // Initialize the architecture specific bits
   ArchInitialize ();
 
-  // Initialize the Serial Port
+  // Initialize the Serial Port, start this boot's firmware log
+  FwLogReset ();
   SerialPortInitialize ();
   CharCount = AsciiSPrint (
                 Buffer,

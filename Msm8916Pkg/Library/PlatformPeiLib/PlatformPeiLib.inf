@@ -35,6 +35,8 @@
   DebugLib
   HobLib
   IoLib
+  PrintLib
+  SerialPortLib
 
 [FixedPcd]
   gArmTokenSpaceGuid.PcdFvSize
@@ -45,6 +47,7 @@
   gQcomTokenSpaceGuid.PcdGpioTlmmIoElementSize
   gQcomTokenSpaceGuid.PcdMotorEnableGpio
   gQcomTokenSpaceGuid.PcdMotorPwmGpio
+  gQcomTokenSpaceGuid.PcdCpuFrequencyKhz
 
 [Pcd]
   gArmTokenSpaceGuid.PcdFvBaseAddress

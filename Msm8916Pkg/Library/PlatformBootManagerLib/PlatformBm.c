@@ -19,6 +19,7 @@
 #include <Library/DevicePathLib.h>
 #include <Library/HobLib.h>
 #include <Library/PcdLib.h>
+#include <Library/PrintLib.h>
 #include <Library/UefiBootManagerLib.h>
 #include <Library/UefiLib.h>
 #include <Library/UefiRuntimeServicesTableLib.h>
@@ -750,8 +751,12 @@ VOID EFIAPI PlatformBootManagerAfterConsole(VOID)
         LOAD_OPTION_ACTIVE | LOAD_OPTION_CATEGORY_APP);
   }
   if (FvFileExists(&mRossaDiagAppGuid)) {
+    STATIC CHAR16 DiagLabel[48];
+
+    UnicodeSPrint(DiagLabel, sizeof(DiagLabel), L"Diagnostics (%a)",
+                  (CHAR8 *)PcdGetPtr(PcdDiagAppName));
     PlatformRegisterFvBootOption(
-        &mRossaDiagAppGuid, L"Diagnostics",
+        &mRossaDiagAppGuid, DiagLabel,
         LOAD_OPTION_ACTIVE | LOAD_OPTION_CATEGORY_APP);
   }
   if (FvFileExists(&mJ5DiagAppGuid)) {

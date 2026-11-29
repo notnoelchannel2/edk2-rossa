@@ -41,6 +41,8 @@
   DebugLib
   PrintLib
   TimeBaseLib
+  HobLib
+  IoLib
 
 [Guids]
   gEfiGlobalVariableGuid

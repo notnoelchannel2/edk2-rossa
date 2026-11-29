@@ -21,6 +21,8 @@
 #include <Library/IoLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/PcdLib.h>
+#include <Library/HobLib.h>
+#include <Library/Msm8916CpuClock.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiRuntimeServicesTableLib.h>
 #include <PiDxe.h>
@@ -345,7 +347,8 @@ STATIC CONST ARM_TYPE4 mArmDefaultType4_a57 = {
   TYPE4_STRINGS
 };
 
-STATIC CONST ARM_TYPE4 mArmDefaultType4_a53 = {
+/* Speeds patched at runtime (PatchDynamicTables) */
+STATIC ARM_TYPE4 mArmDefaultType4_a53 = {
   {
     {   // SMBIOS_STRUCTURE Hdr
         EFI_SMBIOS_TYPE_PROCESSOR_INFORMATION, // UINT8 Type
@@ -360,8 +363,8 @@ STATIC CONST ARM_TYPE4 mArmDefaultType4_a53 = {
     4, //version
     {0,0,0,0,0,1}, //voltage
     0, //external clock
-    650, //max speed
-    650, //current speed
+    1209, //max speed: MSM8916 rated 1.2 GHz
+    0,    //current speed: read from the clock registers
     0x41, //status
     ProcessorUpgradeOther,
     SMBIOS_HANDLE_A53_L1I, //l1 cache handle
@@ -614,7 +617,8 @@ STATIC CONST ARM_TYPE16 mArmDefaultType16 = {
 };
 
 // Memory device
-STATIC CONST ARM_TYPE17 mArmDefaultType17 = {
+/* Size patched at runtime (PatchDynamicTables) */
+STATIC ARM_TYPE17 mArmDefaultType17 = {
   {
     { // SMBIOS_STRUCTURE Hdr
       EFI_SMBIOS_TYPE_MEMORY_DEVICE, // UINT8 Type
@@ -805,20 +809,62 @@ InstallAllStructures (
    )
 {
   EFI_STATUS                Status = EFI_SUCCESS;
-  VOID                      *ExtraTables = DefaultTablesR0R1;
+  EFI_PEI_HOB_POINTERS      Hob;
+  UINT64                    RangeStart = 0;
+  UINT64                    RangeEnd = 0;
+  UINT64                    Start;
+  UINT64                    End;
+  UINT64                    TotalRam = 0;
+
+  /*
+   * RAM: all DDR described by the resource HOBs (system memory and the
+   * carve-outs in it). PcdSystemMemorySize is only the part PrePi relies
+   * on; the rest may come from the bootloader's device tree.
+   */
+  for (Hob.Raw = GetHobList (); (Hob.Raw = GetNextHob (EFI_HOB_TYPE_RESOURCE_DESCRIPTOR, Hob.Raw)) != NULL;
+       Hob.Raw = GET_NEXT_HOB (Hob)) {
+    if (Hob.ResourceDescriptor->PhysicalStart >= PcdGet64 (PcdSystemMemoryBase) &&
+        (Hob.ResourceDescriptor->ResourceType == EFI_RESOURCE_SYSTEM_MEMORY ||
+         Hob.ResourceDescriptor->ResourceType == EFI_RESOURCE_MEMORY_RESERVED)) {
+      TotalRam += Hob.ResourceDescriptor->ResourceLength;
+    }
+  }
+  mArmDefaultType17.Base.Size = (UINT16)(TotalRam >> 20);
+
+  /* CPU: the A53 cluster clock as PlatformPeiLib left it */
+  mArmDefaultType4_a53.Base.CurrentSpeed = (UINT16)(Msm8916CpuClockGetKhz () / 1000);
 
   //
-  // Add all Juno table entries
+  // MSM8916 tables only. The Juno A57 cluster tables (DefaultTablesR0R1)
+  // used to be installed too and showed a second, non-existent CPU.
   //
   Status=InstallStructures (Smbios,DefaultCommonTables);
   ASSERT_EFI_ERROR (Status);
 
-  Status=InstallStructures (Smbios,ExtraTables);
-  ASSERT_EFI_ERROR (Status);
-
-  // Generate memory descriptors for the two memory ranges we know about
-  Status = InstallMemoryStructure ( Smbios, PcdGet64 (PcdSystemMemoryBase), PcdGet64 (PcdSystemMemorySize));
-  ASSERT_EFI_ERROR (Status);
+  /* One type 19 range per contiguous run of RAM resource HOBs */
+  for (Hob.Raw = GetHobList (); (Hob.Raw = GetNextHob (EFI_HOB_TYPE_RESOURCE_DESCRIPTOR, Hob.Raw)) != NULL;
+       Hob.Raw = GET_NEXT_HOB (Hob)) {
+    if (Hob.ResourceDescriptor->PhysicalStart < PcdGet64 (PcdSystemMemoryBase) ||
+        (Hob.ResourceDescriptor->ResourceType != EFI_RESOURCE_SYSTEM_MEMORY &&
+         Hob.ResourceDescriptor->ResourceType != EFI_RESOURCE_MEMORY_RESERVED)) {
+      continue;
+    }
+    Start = Hob.ResourceDescriptor->PhysicalStart;
+    End   = Start + Hob.ResourceDescriptor->ResourceLength;
+    if (RangeEnd != 0 && Start == RangeEnd) {
+      RangeEnd = End;
+      continue;
+    }
+    if (RangeEnd != 0) {
+      InstallMemoryStructure (Smbios, RangeStart, RangeEnd - RangeStart);
+    }
+    RangeStart = Start;
+    RangeEnd   = End;
+  }
+  if (RangeEnd != 0) {
+    Status = InstallMemoryStructure (Smbios, RangeStart, RangeEnd - RangeStart);
+    ASSERT_EFI_ERROR (Status);
+  }
 
   return Status;
 }

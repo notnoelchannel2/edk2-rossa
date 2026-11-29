@@ -49,10 +49,24 @@
   gMsm8916PkgTokenSpaceGuid.PcdMipiFrameBufferVisibleWidth|540
   gMsm8916PkgTokenSpaceGuid.PcdMipiFrameBufferVisibleHeight|960
 
+  # A53 cluster at 998.4 MHz (A53 PLL L=52), the fastest mainline Linux
+  # runs MSM8916 at without CPR voltage scaling. -D CPU_1209MHZ: 1209.6 MHz
+  # (L=63, the SoC's rated maximum) on the bootloader's voltage, untested.
+!ifdef CPU_1209MHZ
+  gQcomTokenSpaceGuid.PcdCpuFrequencyKhz|1209600
+!else
+  gQcomTokenSpaceGuid.PcdCpuFrequencyKhz|998400
+!endif
+
+  # Shared firmware log (1 MB, "FW Log" in DeviceMemoryMapA3ulte.h), shown by A3Diag
+  gQcomTokenSpaceGuid.PcdFwLogBase|0x80400000
+  gQcomTokenSpaceGuid.PcdFwLogSize|0x00100000
+
   # SmBios Information
   gMsm8916PkgTokenSpaceGuid.PcdDeviceVendor|"Samsung"
   gMsm8916PkgTokenSpaceGuid.PcdDeviceProduct|"Galaxy A3 (2015)"
   gMsm8916PkgTokenSpaceGuid.PcdDeviceCodeName|"a3ulte"
+  gQcomTokenSpaceGuid.PcdDiagAppName|"A3Diag"
 
   # SD card detect (sdc2_cd, gpio38, active low)
   gQcomTokenSpaceGuid.PcdSdCardDetectGpio|38

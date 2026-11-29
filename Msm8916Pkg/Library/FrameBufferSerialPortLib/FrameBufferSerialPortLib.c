@@ -6,6 +6,7 @@
 #include <Library/HobLib.h>
 #include <Library/SerialPortLib.h>
 #include <Library/TimerLib.h>
+#include <Library/FwLog.h>
 
 #include <Resources/FbColor.h>
 #include <Resources/font5x12.h>
@@ -298,6 +299,46 @@ void FbConFlush(void)
       (total_x * total_y * bytes_per_bpp));
 }
 
+VOID
+EFIAPI
+FwLogReset(VOID)
+{
+  volatile FW_LOG_HEADER *Log = (volatile FW_LOG_HEADER *)(UINTN)FixedPcdGet64(PcdFwLogBase);
+
+  if (Log == NULL || FixedPcdGet32(PcdFwLogSize) <= sizeof(FW_LOG_HEADER)) {
+    return;
+  }
+  Log->Size  = (UINT32)FixedPcdGet32(PcdFwLogSize) - (UINT32)sizeof(FW_LOG_HEADER);
+  Log->Used  = 0;
+  Log->Lost  = 0;
+  Log->Magic = FW_LOG_MAGIC;
+}
+
+STATIC VOID
+FwLogAppend(IN CONST UINT8 *Buffer, IN UINTN NumberOfBytes)
+{
+  volatile FW_LOG_HEADER *Log = (volatile FW_LOG_HEADER *)(UINTN)FixedPcdGet64(PcdFwLogBase);
+  volatile UINT8         *Text;
+  UINT32                 Used;
+
+  if (Log == NULL || Log->Magic != FW_LOG_MAGIC) {
+    return;
+  }
+
+  Text = (volatile UINT8 *)(Log + 1);
+  Used = Log->Used;
+  while (NumberOfBytes > 0 && Used < Log->Size) {
+    /* '\r' only matters on screen */
+    if (*Buffer != '\r') {
+      Text[Used++] = *Buffer;
+    }
+    Buffer++;
+    NumberOfBytes--;
+  }
+  Log->Used = Used;
+  Log->Lost += (UINT32)NumberOfBytes;
+}
+
 UINTN
 EFIAPI
 SerialPortWrite(IN UINT8 *Buffer, IN UINTN NumberOfBytes)
@@ -305,6 +346,8 @@ SerialPortWrite(IN UINT8 *Buffer, IN UINTN NumberOfBytes)
   UINT8 *CONST Final          = &Buffer[NumberOfBytes];
   UINTN        InterruptState = ArmGetInterruptState();
   ArmDisableInterrupts();
+
+  FwLogAppend(Buffer, NumberOfBytes);
 
   while (Buffer < Final) {
     FbConPutCharWithFactor(*Buffer++, FBCON_COMMON_MSG, SCALE_FACTOR);
@@ -324,6 +367,7 @@ SerialPortWriteCritical(IN UINT8 *Buffer, IN UINTN NumberOfBytes)
   UINTN        InterruptState    = ArmGetInterruptState();
 
   ArmDisableInterrupts();
+  FwLogAppend(Buffer, NumberOfBytes);
   m_Color.Foreground = FB_BGRA8888_YELLOW;
 
   while (Buffer < Final) {
