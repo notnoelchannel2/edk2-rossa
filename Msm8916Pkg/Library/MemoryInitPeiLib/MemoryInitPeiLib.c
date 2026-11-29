@@ -20,6 +20,8 @@
 #include <Library/HobLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/PcdLib.h>
+#include <Library/PrintLib.h>
+#include <Library/SerialPortLib.h>
 
 // This varies by device
 #include <Configuration/DeviceMemoryMap.h>
@@ -136,11 +138,18 @@ MemoryPeim(IN EFI_PHYSICAL_ADDRESS UefiMemoryBase, IN UINT64 UefiMemorySize)
       AddHob(MemoryDescriptorEx);
       break;
     case AddMemProbe:
-      if (!MemoryRegionPresent(MemoryDescriptorEx->Address)) {
-        DEBUG((EFI_D_ERROR, "No RAM at 0x%lx, skipping \"%a\"\n",
-               MemoryDescriptorEx->Address, MemoryDescriptorEx->Name));
-        MemoryDescriptorEx++;
-        continue;
+      {
+        CHAR8   Line[96];
+        BOOLEAN Present = MemoryRegionPresent(MemoryDescriptorEx->Address);
+        UINTN   Len = AsciiSPrint(Line, sizeof(Line), "RAM 0x%lx +%lu MB: %a\n\r",
+                                  MemoryDescriptorEx->Address,
+                                  MemoryDescriptorEx->Length >> 20,
+                                  Present ? "yes" : "no");
+        SerialPortWrite((UINT8 *)Line, Len);
+        if (!Present) {
+          MemoryDescriptorEx++;
+          continue;
+        }
       }
       AddHob(MemoryDescriptorEx);
       break;
@@ -169,6 +178,7 @@ MemoryPeim(IN EFI_PHYSICAL_ADDRESS UefiMemoryBase, IN UINT64 UefiMemorySize)
   MemoryDescriptor[Index].Attributes   = 0;
 
   // Build Memory Allocation Hob
+  SerialPortWrite((UINT8 *)"Enabling MMU\n\r", 14);
   DEBUG((EFI_D_INFO, "Configure MMU In \n"));
   InitMmu(MemoryDescriptor);
   DEBUG((EFI_D_INFO, "Configure MMU Out \n"));

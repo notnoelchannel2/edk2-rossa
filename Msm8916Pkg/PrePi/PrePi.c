@@ -209,6 +209,16 @@ BootBuzz (
   TlmmOutput (Enable, FALSE);
 }
 
+/* Unconditional progress line on the screen (RELEASE builds too) */
+STATIC
+VOID
+PrePiMarker (
+  IN CONST CHAR8  *Text
+  )
+{
+  SerialPortWrite ((UINT8 *)Text, AsciiStrLen (Text));
+}
+
 EFI_STATUS
 GetPlatformPpi (
   IN  EFI_GUID  *PpiGuid,
@@ -294,6 +304,8 @@ PrePiMain (
               );
   PrePeiSetHobList (HobList);
 
+  PrePiMarker ("PrePi: HOB list ready, setting up memory\n\r");
+
   // Initialize MMU and Memory HOBs (Resource Descriptor HOBs)
   Status = MemoryPeim (UefiMemoryBase, FixedPcdGet32 (PcdSystemMemoryUefiRegionSize));
   ASSERT_EFI_ERROR (Status);
@@ -307,6 +319,8 @@ PrePiMain (
   }
 
   BuildStackHob (StacksBase, StacksSize);
+
+  PrePiMarker ("PrePi: MMU on, GIC\n\r");
 
   // Initialize QGIC
   Status = QGicPeim();
@@ -344,6 +358,8 @@ PrePiMain (
   // Set the Boot Mode
   SetBootMode (ArmPlatformGetBootMode ());
 
+  PrePiMarker ("PrePi: platform init\n\r");
+
   // Initialize Platform HOBs (CpuHob and FvHob)
   Status = PlatformPeim ();
   ASSERT_EFI_ERROR (Status);
@@ -354,13 +370,21 @@ PrePiMain (
   // SEC phase needs to run library constructors by hand.
   ProcessLibraryConstructorList ();
 
+  PrePiMarker ("PrePi: decompressing FV\n\r");
+
   // Assume the FV that contains the SEC (our code) also contains a compressed FV.
   Status = DecompressFirstFv ();
   ASSERT_EFI_ERROR (Status);
+  if (EFI_ERROR (Status)) {
+    PrePiMarker ("PrePi: FV decompression FAILED\n\r");
+  }
+
+  PrePiMarker ("PrePi: starting DXE core\n\r");
 
   // Load the DXE Core and transfer control to it
   Status = LoadDxeCoreFromFv (NULL, 0);
   ASSERT_EFI_ERROR (Status);
+  PrePiMarker ("PrePi: loading the DXE core FAILED\n\r");
 }
 
 VOID

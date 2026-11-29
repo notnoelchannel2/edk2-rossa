@@ -37,6 +37,8 @@
   ArmLib
   ArmMmuLib
   ArmPlatformLib
+  PrintLib
+  SerialPortLib
 
 [Guids]
   gEfiMemoryTypeInformationGuid
