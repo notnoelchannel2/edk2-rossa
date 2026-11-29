@@ -96,6 +96,11 @@
   # input (GCC_GP2 clock in Linux), held high (100%) by PlatformPeiLib
   gQcomTokenSpaceGuid.PcdMotorEnableGpio|76
   gQcomTokenSpaceGuid.PcdMotorPwmGpio|50
+  # Buzz once when PrePi starts: tells "firmware running, screen not
+  # updating" apart from "firmware never started" (-D NO_BOOT_BUZZ to drop)
+!ifndef NO_BOOT_BUZZ
+  gQcomTokenSpaceGuid.PcdBootBuzz|TRUE
+!endif
 
   # USB host: RT5033 OTG boost (blsp_i2c6 = gpio 22/23 @0x34), SM5502 MUIC
   # (i2c-gpio 105/106 @0x25, same register layout as the SM5703/SM5504)

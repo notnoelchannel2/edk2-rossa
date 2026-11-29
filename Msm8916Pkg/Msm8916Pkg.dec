@@ -190,6 +190,9 @@
   # haptic driver IC). 0xFFFFFFFF = not present.
   gQcomTokenSpaceGuid.PcdMotorEnableGpio|0xFFFFFFFF|UINT32|0x00000330
   gQcomTokenSpaceGuid.PcdMotorPwmGpio|0xFFFFFFFF|UINT32|0x00000331
+  # Short buzz on PcdMotorEnableGpio as soon as PrePi starts (sign of life
+  # before the display is touched)
+  gQcomTokenSpaceGuid.PcdBootBuzz|FALSE|BOOLEAN|0x00000332
 
 [PcdsFeatureFlag.common]
   # MMCHSDxe

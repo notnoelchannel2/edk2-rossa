@@ -104,6 +104,14 @@
   gMsm8916PkgTokenSpaceGuid.PcdMipiFrameBufferWidth
   gMsm8916PkgTokenSpaceGuid.PcdMipiFrameBufferHeight
   gMsm8916PkgTokenSpaceGuid.PcdMipiFrameBufferPixelBpp  
+  gQcomTokenSpaceGuid.PcdGpioTlmmBaseAddress
+  gQcomTokenSpaceGuid.PcdGpioTlmmCtlOffset
+  gQcomTokenSpaceGuid.PcdGpioTlmmCtlElementSize
+  gQcomTokenSpaceGuid.PcdGpioTlmmIoOffset
+  gQcomTokenSpaceGuid.PcdGpioTlmmIoElementSize
+  gQcomTokenSpaceGuid.PcdMotorEnableGpio
+  gQcomTokenSpaceGuid.PcdMotorPwmGpio
+  gQcomTokenSpaceGuid.PcdBootBuzz
 
 [Pcd]
   gArmTokenSpaceGuid.PcdSystemMemoryBase

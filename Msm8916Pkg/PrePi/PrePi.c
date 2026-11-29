@@ -66,8 +66,18 @@ PaintScreen(
  * The scanout address is programmed explicitly instead of trusting the
  * bootloader to have used PcdMipiFrameBufferAddress: the Samsung bootloaders
  * keep their splash at 0x83000000 (cont_splash_mem), which is ordinary RAM in
- * our memory map. Video mode panels latch the new pipe state on the next
- * vsync after CTL_FLUSH.
+ * our memory map.
+ *
+ * Every pipe that is staged on mixer 0 or still has a scanout address is
+ * re-pointed (lk2nd's cont-splash code picks the first pipe with a non-zero
+ * SRC0_ADDR, so the two always agree). Video mode panels latch the new pipe
+ * state on the next vsync after CTL_FLUSH.
+ *
+ * Command mode panels (CTL_TOP MODE_SEL) only get a new frame when CTL_START
+ * is kicked; lk2nd does that on every console update, so without it the
+ * screen keeps showing lk2nd's last frame forever. Turn on ping-pong
+ * autorefresh instead, exactly like lk2nd's "lk2nd.pass-simplefb=autorefresh"
+ * (lk2nd/display/cont-splash/refresh.c, mdp5_enable_auto_refresh()).
  */
 typedef struct {
   UINT32  Base;
@@ -84,29 +94,119 @@ STATIC CONST MDP_PIPE_INFO mMdpPipes[] = {
 
 STATIC
 VOID
-SetupScanout (
-  VOID
+MdpProgramPipe (
+  IN CONST MDP_PIPE_INFO  *Pipe
   )
 {
-  CONST MDP_PIPE_INFO *Pipe = &mMdpPipes[0];
-  UINT32              Layer;
-  UINTN               Index;
-
-  /* Which pipe is staged on mixer 0? Fall back to RGB0 if none looks staged. */
-  Layer = MmioRead32 (MDP_CTL_0_BASE + CTL_LAYER_0);
-  for (Index = 0; Index < ARRAY_SIZE (mMdpPipes); Index++) {
-    if (((Layer >> mMdpPipes[Index].StageShift) & 0x7) != 0) {
-      Pipe = &mMdpPipes[Index];
-      break;
-    }
-  }
-
   /* Switch to 32bpp argb8888 at our address and stride */
   MmioWrite32 (Pipe->Base + PIPE_SSPP_SRC0_ADDR, (UINT32)FbAddr);
   MmioWrite32 (Pipe->Base + PIPE_SSPP_SRC_FORMAT, 0x000236FF);
   MmioWrite32 (Pipe->Base + PIPE_SSPP_SRC_UNPACK_PATTERN, 0x03020001);
   MmioWrite32 (Pipe->Base + PIPE_SSPP_SRC_YSTRIDE, (UINT32)(Width * (Bpp / 8)));
-  MmioWrite32 (MDP_CTL_0_BASE + CTL_FLUSH, Pipe->FlushBit);
+}
+
+STATIC
+VOID
+SetupScanout (
+  VOID
+  )
+{
+  UINT32  Layer;
+  UINT32  Flush = 0;
+  UINT32  VsyncCount;
+  UINTN   Index;
+
+  Layer = MmioRead32 (MDP_CTL_0_BASE + CTL_LAYER_0);
+  for (Index = 0; Index < ARRAY_SIZE (mMdpPipes); Index++) {
+    if (((Layer >> mMdpPipes[Index].StageShift) & 0x7) != 0 ||
+        MmioRead32 (mMdpPipes[Index].Base + PIPE_SSPP_SRC0_ADDR) != 0) {
+      MdpProgramPipe (&mMdpPipes[Index]);
+      Flush |= mMdpPipes[Index].FlushBit;
+    }
+  }
+
+  /* Nothing looks active: fall back to RGB0 */
+  if (Flush == 0) {
+    MdpProgramPipe (&mMdpPipes[0]);
+    Flush = mMdpPipes[0].FlushBit;
+  }
+
+  MmioWrite32 (MDP_CTL_0_BASE + CTL_FLUSH, Flush);
+
+  if ((MmioRead32 (MDP_CTL_0_BASE + CTL_TOP) & CTL_TOP_MODE_SEL_CMD) != 0 &&
+      (MmioRead32 (MDP_PP_0_BASE + PP_AUTOREFRESH_CONFIG) & PP_AUTOREFRESH_EN) == 0) {
+    VsyncCount = 19200000 / (UINT32)(Height * 60); /* 60 fps from the 19.2 MHz XO */
+    MmioWrite32 (MDP_PP_0_BASE + PP_SYNC_CONFIG_VSYNC, VsyncCount | PP_SYNC_VSYNC_COUNTER_EN);
+    MmioWrite32 (MDP_PP_0_BASE + PP_AUTOREFRESH_CONFIG, PP_AUTOREFRESH_EN | 1);
+    MmioWrite32 (MDP_CTL_0_BASE + CTL_START, 1);
+  }
+}
+
+/*
+ * Optional sign of life (PcdBootBuzz): a short buzz as soon as the firmware
+ * starts, before anything touches the display, so "the screen didn't
+ * change" can be told apart from "the firmware never ran". The MMU is still
+ * off here, so the TLMM is written directly; the generic timer gives the
+ * delay.
+ */
+#define TLMM_CFG(n)        (FixedPcdGet64 (PcdGpioTlmmBaseAddress) + \
+                            FixedPcdGet64 (PcdGpioTlmmCtlOffset) + \
+                            (n) * FixedPcdGet64 (PcdGpioTlmmCtlElementSize))
+#define TLMM_IN_OUT(n)     (FixedPcdGet64 (PcdGpioTlmmBaseAddress) + \
+                            FixedPcdGet64 (PcdGpioTlmmIoOffset) + \
+                            (n) * FixedPcdGet64 (PcdGpioTlmmIoElementSize))
+#define MOTOR_GPIO_NONE    0xFFFFFFFF
+
+STATIC
+VOID
+TlmmOutput (
+  IN UINT32   Gpio,
+  IN BOOLEAN  High
+  )
+{
+  MmioWrite32 (TLMM_IN_OUT (Gpio), High ? BIT1 : 0);
+  MmioWrite32 (TLMM_CFG (Gpio), BIT9); /* GPIO function, no pull, 2 mA, OE */
+}
+
+STATIC
+VOID
+DelayMs (
+  IN UINTN  Ms
+  )
+{
+  UINT64  Freq;
+  UINT64  Start;
+  UINT64  Now;
+
+  __asm__ volatile ("mrs %0, cntfrq_el0" : "=r" (Freq));
+  if (Freq == 0) {
+    Freq = 19200000;
+  }
+  __asm__ volatile ("isb; mrs %0, cntpct_el0" : "=r" (Start) :: "memory");
+  do {
+    __asm__ volatile ("isb; mrs %0, cntpct_el0" : "=r" (Now) :: "memory");
+  } while ((Now - Start) < (Freq / 1000) * Ms);
+}
+
+STATIC
+VOID
+BootBuzz (
+  VOID
+  )
+{
+  UINT32 Enable = FixedPcdGet32 (PcdMotorEnableGpio);
+  UINT32 Pwm    = FixedPcdGet32 (PcdMotorPwmGpio);
+
+  if (!FixedPcdGetBool (PcdBootBuzz) || Enable == MOTOR_GPIO_NONE) {
+    return;
+  }
+
+  if (Pwm != MOTOR_GPIO_NONE) {
+    TlmmOutput (Pwm, TRUE);
+  }
+  TlmmOutput (Enable, TRUE);
+  DelayMs (150);
+  TlmmOutput (Enable, FALSE);
 }
 
 EFI_STATUS
@@ -156,6 +256,9 @@ PrePiMain (
     ((FixedPcdGet64 (PcdFdBaseAddress) >= FixedPcdGet64 (PcdSystemMemoryBase)) &&
      ((UINT64)(FixedPcdGet64 (PcdFdBaseAddress) + FixedPcdGet32 (PcdFdSize)) <= (UINT64)mSystemMemoryEnd))
     );
+
+  // Sign of life before touching the display (PcdBootBuzz)
+  BootBuzz();
 
   // Flush FrameBuffer
   PaintScreen(0);

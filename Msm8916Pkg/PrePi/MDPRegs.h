@@ -25,7 +25,17 @@
 #define MDP_CTL_0_BASE                          0x1A02000
 #define MDP_CTL_1_BASE                          0x1A02200
 #define CTL_LAYER_0				0x00	/* mixer 0 blend stages */
+#define CTL_TOP					0x14
 #define CTL_FLUSH				0x18
+#define CTL_START				0x1C
+#define CTL_TOP_MODE_SEL_CMD			(1 << 17)	/* command mode interface */
+
+/* Ping-pong 0: MDP5 v1.5+ (MSM8916 is v1.6) puts it at MDP + 0x71000 */
+#define MDP_PP_0_BASE				REG_MDP(0x71000)
+#define PP_SYNC_CONFIG_VSYNC			0x004
+#define PP_AUTOREFRESH_CONFIG			0x030
+#define PP_SYNC_VSYNC_COUNTER_EN		(1 << 19)
+#define PP_AUTOREFRESH_EN			(1U << 31)
 
 /* Stage field (3 bits) of each pipe in CTL_LAYER_x, and its CTL_FLUSH bit */
 #define CTL_LAYER_VIG0_SHIFT			0
