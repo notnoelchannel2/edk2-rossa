@@ -1,7 +1,7 @@
 #
 # Samsung Galaxy A3 2015 (a3ulte / a3lte, SM-A300F / SM-A300FU / SM-A300YZ)
 #
-# MSM8916, 1 GB RAM, 4.5" 540x960 Super AMOLED DSI video panel
+# MSM8916, 1.5 GB RAM (2x768 MB, like the J5), 4.5" 540x960 Super AMOLED DSI video panel
 # (Samsung S6E88A0-AMS452EF01, 2 lanes), Zinitix BT541 touch, capacitive
 # Recents/Back keys (ABOV MCU, TC360 protocol), 16 GB eMMC on SDC1,
 # microSD on SDC2, RT5033 charger/fuel gauge, SM5502 MUIC.

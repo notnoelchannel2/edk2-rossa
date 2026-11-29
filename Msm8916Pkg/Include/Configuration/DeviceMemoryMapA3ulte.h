@@ -2,13 +2,16 @@
  * Memory map for the Samsung Galaxy A3 2015 (a3ulte / a3lte, SM-A300F/FU).
  * Included from DeviceMemoryMap.h when MSM8916_DEVICE_A3ULTE is defined.
  *
- * RAM: sold as 1 GB, but a RAM probe on a real SM-A300FU showed the upper
- * part of 0x80000000-0xBFFFFFFF mirroring lower RAM, and the Samsung
- * bootloader puts sec_log at 0xAFE00000 (the top of 768 MB). So only
- * 0x80000000-0x9FFFFFFF is assumed (PcdSystemMemorySize = 512 MB, with the
- * UEFI region at 0x98000000-0x9FFFFFFF), and the two 256 MB blocks above it
- * are AddMemProbe: MemoryInitPeiLib adds each one only if RAM really
- * answers there.
+ * RAM: the SM-A300FU has 1.5 GB as two 768 MB ranks, laid out like on the
+ * J5 (see the default DeviceMemoryMap.h): 0x80000000-0xAFFFFFFF and
+ * 0xC0000000-0xEFFFFFFF. 0xB0000000-0xBFFFFFFF is a hole that mirrors lower
+ * RAM (confirmed with a RAM probe on a real A300FU), and Samsung's bootloader
+ * puts sec_log at 0xAFE00000, the top of the first rank.
+ *
+ * Only the low 512 MB is assumed (PcdSystemMemorySize, UEFI region at
+ * 0x98000000-0x9FFFFFFF), so 1 GB variants boot too. Everything above is
+ * AddMemProbe: MemoryInitPeiLib adds a block only if RAM really answers at
+ * its start and it doesn't mirror lower RAM.
  *
  * Reserved regions, cross-checked against:
  *   - mainline msm8916-samsung-a2015-common.dtsi (msm8916-mainline 6.12.1):
@@ -76,8 +79,11 @@ static ARM_MEMORY_REGION_DESCRIPTOR_EX gDeviceMemoryDescriptorEx[] = {
     {"RAM Partition",     0x8E800000, 0x11800000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK_XN},
     /* Only if present (see above). Samsung's sec_log/sec_dbg buffers at
      * 0xAFE00000 only matter to Android. */
-    {"RAM Probe 512M",    0xA0000000, 0x10000000, AddMemProbe, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
-    {"RAM Probe 768M",    0xB0000000, 0x10000000, AddMemProbe, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+    {"RAM Probe Rank0",   0xA0000000, 0x10000000, AddMemProbe, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+    /* Hole on 2x768 MB parts (mirrors), real RAM on contiguous 1 GB parts */
+    {"RAM Probe Hole",    0xB0000000, 0x10000000, AddMemProbe, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+    /* Second 768 MB rank of the 1.5 GB A300FU */
+    {"RAM Probe Rank1",   0xC0000000, 0x30000000, AddMemProbe, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
 
     /* Terminator for MMU */
     {"Terminator", 0, 0, 0, 0, 0, 0, 0}};
