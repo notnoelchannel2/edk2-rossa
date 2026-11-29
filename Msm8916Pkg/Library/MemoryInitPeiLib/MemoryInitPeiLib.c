@@ -22,11 +22,13 @@
 #include <Library/PcdLib.h>
 #include <Library/PrintLib.h>
 #include <Library/SerialPortLib.h>
+#include <libfdt.h>
 
 // This varies by device
 #include <Configuration/DeviceMemoryMap.h>
 
 extern UINT64 mSystemMemoryEnd;
+extern UINT64 mBootFdtAddress;
 
 VOID BuildMemoryTypeInformationHob(VOID);
 
@@ -50,47 +52,6 @@ VOID InitMmu(IN ARM_MEMORY_REGION_DESCRIPTOR *MemoryTable)
   }
 }
 
-/*
- * Does RAM exist at Base? Runs before the MMU is on (no caches), so the
- * accesses go straight to the DDR controller. Missing DDR ranks on MSM8916
- * do not fault, they mirror lower RAM, so a pattern written at Base must
- * read back and must not show up 256 MB, 512 MB, ... further down. The
- * original contents are restored, which also undoes the write wherever it
- * landed when the address is a mirror (it may be live PrePi memory).
- */
-STATIC
-BOOLEAN
-MemoryRegionPresent (
-  IN UINT64  Base
-  )
-{
-  volatile UINT64 *Ptr   = (volatile UINT64 *)(UINTN)Base;
-  UINT64          Saved  = Ptr[0];
-  UINT64          Saved1 = Ptr[1];
-  UINT64          Pattern = 0x5AA5C33C0FF0F00FULL ^ Base;
-  BOOLEAN         Present;
-  UINT64          Lower;
-
-  Ptr[0] = Pattern;
-  Ptr[1] = ~Pattern;
-  ArmDataSynchronizationBarrier ();
-  Present = (Ptr[0] == Pattern) && (Ptr[1] == ~Pattern);
-
-  for (Lower = Base - SIZE_256MB;
-       Present && Lower >= FixedPcdGet64 (PcdSystemMemoryBase) && Lower < Base;
-       Lower -= SIZE_256MB) {
-    if (*(volatile UINT64 *)(UINTN)Lower == Pattern) {
-      Present = FALSE;
-    }
-  }
-
-  Ptr[0] = Saved;
-  Ptr[1] = Saved1;
-  ArmDataSynchronizationBarrier ();
-
-  return Present;
-}
-
 STATIC
 VOID AddHob(PARM_MEMORY_REGION_DESCRIPTOR_EX Desc)
 {
@@ -98,6 +59,136 @@ VOID AddHob(PARM_MEMORY_REGION_DESCRIPTOR_EX Desc)
       Desc->ResourceType, Desc->ResourceAttribute, Desc->Address, Desc->Length);
 
   BuildMemoryAllocationHob(Desc->Address, Desc->Length, Desc->MemoryType);
+}
+
+STATIC
+VOID
+ScreenPrint (
+  IN CONST CHAR8  *Format,
+  ...
+  )
+{
+  CHAR8   Line[128];
+  VA_LIST Marker;
+  UINTN   Len;
+
+  VA_START (Marker, Format);
+  Len = AsciiVSPrint (Line, sizeof (Line), Format, Marker);
+  VA_END (Marker);
+  SerialPortWrite ((UINT8 *)Line, Len);
+}
+
+STATIC
+UINT64
+FdtReadCells (
+  IN CONST fdt32_t  *Cells,
+  IN INT32          Count
+  )
+{
+  UINT64 Value = 0;
+
+  while (Count-- > 0) {
+    Value = (Value << 32) | fdt32_to_cpu (*Cells++);
+  }
+  return Value;
+}
+
+/*
+ * PcdRamFromDeviceTree: add the RAM that lies above everything the static
+ * memory map describes, as listed in the /memory node(s) of the device tree
+ * the bootloader passed in x0. lk2nd fills that node from the SMEM RAM
+ * partition table, so it knows the real size and layout (e.g. the A3's two
+ * ranks with a hole in between, where any access hangs the bus - probing
+ * for RAM is not safe). Runs with the MMU off and only reads the tree.
+ */
+STATIC
+VOID
+AddRamFromDeviceTree (
+  IN OUT ARM_MEMORY_REGION_DESCRIPTOR  *MemoryDescriptor,
+  IN OUT UINTN                         *Index
+  )
+{
+  PARM_MEMORY_REGION_DESCRIPTOR_EX Desc;
+  VOID            *Fdt = (VOID *)(UINTN)mBootFdtAddress;
+  UINT64          Floor = 0;
+  INT32           Node;
+  INT32           AddrCells;
+  INT32           SizeCells;
+  INT32           Len;
+  CONST fdt32_t   *Reg;
+  CONST CHAR8     *Type;
+  UINT64          Base;
+  UINT64          Size;
+  UINT64          End;
+
+  /* Everything below the end of the static table is described there */
+  for (Desc = gDeviceMemoryDescriptorEx; Desc->Length != 0; Desc++) {
+    if (Desc->ResourceType == EFI_RESOURCE_SYSTEM_MEMORY &&
+        Desc->Address + Desc->Length > Floor) {
+      Floor = Desc->Address + Desc->Length;
+    }
+  }
+
+  if (mBootFdtAddress < FixedPcdGet64 (PcdSystemMemoryBase) ||
+      mBootFdtAddress >= Floor ||
+      fdt_check_header (Fdt) != 0) {
+    ScreenPrint ("No device tree from the bootloader (x0=0x%lx), RAM up to 0x%lx only\n\r",
+                 mBootFdtAddress, Floor);
+    return;
+  }
+
+  AddrCells = fdt_address_cells (Fdt, 0);
+  SizeCells = fdt_size_cells (Fdt, 0);
+  if (AddrCells < 1 || AddrCells > 2 || SizeCells < 1 || SizeCells > 2) {
+    ScreenPrint ("Device tree: odd #address-cells/#size-cells %d/%d\n\r", AddrCells, SizeCells);
+    return;
+  }
+
+  for (Node = fdt_next_node (Fdt, -1, NULL); Node >= 0; Node = fdt_next_node (Fdt, Node, NULL)) {
+    Type = fdt_getprop (Fdt, Node, "device_type", NULL);
+    if (Type == NULL || AsciiStrCmp (Type, "memory") != 0) {
+      continue;
+    }
+
+    Reg = fdt_getprop (Fdt, Node, "reg", &Len);
+    if (Reg == NULL) {
+      continue;
+    }
+
+    for ( ; Len >= (AddrCells + SizeCells) * 4; Len -= (AddrCells + SizeCells) * 4) {
+      Base = FdtReadCells (Reg, AddrCells);
+      Size = FdtReadCells (Reg + AddrCells, SizeCells);
+      Reg += AddrCells + SizeCells;
+      if (Size == 0) {
+        continue;
+      }
+
+      End = Base + Size;
+      ScreenPrint ("RAM 0x%lx-0x%lx (%lu MB)\n\r", Base, End - 1, Size >> 20);
+
+      if (End <= Floor) {
+        continue;
+      }
+      if (Base < Floor) {
+        Base = Floor;
+      }
+      Base = ALIGN_VALUE (Base, SIZE_64KB);
+      End &= ~((UINT64)SIZE_64KB - 1);
+      if (End <= Base || *Index + 1 >= MAX_ARM_MEMORY_REGION_DESCRIPTOR_COUNT) {
+        continue;
+      }
+
+      BuildResourceDescriptorHob (EFI_RESOURCE_SYSTEM_MEMORY,
+                                  SYSTEM_MEMORY_RESOURCE_ATTR_CAPABILITIES,
+                                  Base, End - Base);
+      MemoryDescriptor[*Index].PhysicalBase = Base;
+      MemoryDescriptor[*Index].VirtualBase  = Base;
+      MemoryDescriptor[*Index].Length       = End - Base;
+      MemoryDescriptor[*Index].Attributes   = ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK;
+      (*Index)++;
+      ScreenPrint ("  added 0x%lx-0x%lx\n\r", Base, End - 1);
+    }
+  }
 }
 
 /*++
@@ -137,22 +228,6 @@ MemoryPeim(IN EFI_PHYSICAL_ADDRESS UefiMemoryBase, IN UINT64 UefiMemorySize)
     case AddDev:
       AddHob(MemoryDescriptorEx);
       break;
-    case AddMemProbe:
-      {
-        CHAR8   Line[96];
-        BOOLEAN Present = MemoryRegionPresent(MemoryDescriptorEx->Address);
-        UINTN   Len = AsciiSPrint(Line, sizeof(Line), "RAM 0x%lx +%lu MB: %a\n\r",
-                                  MemoryDescriptorEx->Address,
-                                  MemoryDescriptorEx->Length >> 20,
-                                  Present ? "yes" : "no");
-        SerialPortWrite((UINT8 *)Line, Len);
-        if (!Present) {
-          MemoryDescriptorEx++;
-          continue;
-        }
-      }
-      AddHob(MemoryDescriptorEx);
-      break;
     case NoHob:
     default:
       goto update;
@@ -168,6 +243,10 @@ MemoryPeim(IN EFI_PHYSICAL_ADDRESS UefiMemoryBase, IN UINT64 UefiMemorySize)
 
     Index++;
     MemoryDescriptorEx++;
+  }
+
+  if (FixedPcdGetBool (PcdRamFromDeviceTree)) {
+    AddRamFromDeviceTree (MemoryDescriptor, &Index);
   }
 
   // Last one (terminator)

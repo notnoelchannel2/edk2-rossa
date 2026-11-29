@@ -55,6 +55,7 @@
   LcmLib|Msm8916Pkg/Library/LcmLib/LcmLib.inf
   StrLib|Msm8916Pkg/Library/StrLib/StrLib.inf
   GpioI2cLib|Msm8916Pkg/Library/GpioI2cLib/GpioI2cLib.inf
+  FdtLib|EmbeddedPkg/Library/FdtLib/FdtLib.inf
 
   # UiApp dependencies
   ReportStatusCodeLib|MdeModulePkg/Library/DxeReportStatusCodeLib/DxeReportStatusCodeLib.inf

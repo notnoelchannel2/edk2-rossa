@@ -39,6 +39,8 @@
   ArmPlatformLib
   PrintLib
   SerialPortLib
+  FdtLib
+  BaseLib
 
 [Guids]
   gEfiMemoryTypeInformationGuid
@@ -49,6 +51,7 @@
 [FixedPcd]
   gArmTokenSpaceGuid.PcdSystemMemoryBase
   gArmTokenSpaceGuid.PcdSystemMemorySize
+  gQcomTokenSpaceGuid.PcdRamFromDeviceTree
 
 [Depex]
   TRUE

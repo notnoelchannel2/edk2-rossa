@@ -8,6 +8,10 @@
 #include <AsmMacroIoLibV8.h>
 
 ASM_FUNC(_ModuleEntryPoint)
+  // x0 = device tree from the bootloader (Linux arm64 boot protocol)
+  ldr   x9, =ASM_PFX(mBootFdtAddress)
+  str   x0, [x9]
+
   // Do early platform specific actions
   bl    ASM_PFX(ArmPlatformPeiBootAction)
 

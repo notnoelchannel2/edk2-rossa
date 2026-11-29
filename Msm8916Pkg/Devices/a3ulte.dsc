@@ -1,7 +1,7 @@
 #
 # Samsung Galaxy A3 2015 (a3ulte / a3lte, SM-A300F / SM-A300FU / SM-A300YZ)
 #
-# MSM8916, 1.5 GB RAM (2x768 MB, like the J5), 4.5" 540x960 Super AMOLED DSI video panel
+# MSM8916, 1 or 1.5 GB RAM (layout read from lk2nd's device tree), 4.5" 540x960 Super AMOLED DSI video panel
 # (Samsung S6E88A0-AMS452EF01, 2 lanes), Zinitix BT541 touch, capacitive
 # Recents/Back keys (ABOV MCU, TC360 protocol), 16 GB eMMC on SDC1,
 # microSD on SDC2, RT5033 charger/fuel gauge, SM5502 MUIC.
@@ -33,9 +33,11 @@
 [PcdsFixedAtBuild.common]
   # Guaranteed RAM only: 512 MB at 0x80000000. The UEFI region (stacks/HOBs)
   # is carved from the top of this, so it must exist; with 1 GB here the
-  # firmware hung on its first stack access on a real A3. RAM above it is
-  # probed at boot (AddMemProbe in DeviceMemoryMapA3ulte.h).
+  # firmware hung on its first stack access on a real A3. The rest of the
+  # RAM is read from lk2nd's device tree at boot (the gap between the two
+  # ranks hangs the bus, so it can't be probed).
   gArmTokenSpaceGuid.PcdSystemMemorySize|0x20000000
+  gQcomTokenSpaceGuid.PcdRamFromDeviceTree|TRUE
 
   # Simple FrameBuffer (4.5" 540x960). The Samsung bootloader leaves the
   # AMOLED panel running in video mode (lk2nd keeps the continuous splash);

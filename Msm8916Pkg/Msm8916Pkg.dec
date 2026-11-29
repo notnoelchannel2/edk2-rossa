@@ -194,6 +194,11 @@
   # before the display is touched)
   gQcomTokenSpaceGuid.PcdBootBuzz|FALSE|BOOLEAN|0x00000332
 
+  # Add the RAM above the device's static memory map from the /memory node
+  # of the device tree lk2nd passes in x0 (filled from SMEM), instead of
+  # hardcoding it. For devices sold with different RAM sizes / layouts.
+  gQcomTokenSpaceGuid.PcdRamFromDeviceTree|FALSE|BOOLEAN|0x00000333
+
 [PcdsFeatureFlag.common]
   # MMCHSDxe
   gQcomTokenSpaceGuid.PcdMmcAdmSupport|FALSE|BOOLEAN|0x00010001
