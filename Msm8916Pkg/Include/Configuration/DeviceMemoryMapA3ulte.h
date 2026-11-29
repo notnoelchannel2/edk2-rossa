@@ -2,7 +2,13 @@
  * Memory map for the Samsung Galaxy A3 2015 (a3ulte / a3lte, SM-A300F/FU).
  * Included from DeviceMemoryMap.h when MSM8916_DEVICE_A3ULTE is defined.
  *
- * 1 GB of LPDDR3 at 0x80000000-0xBFFFFFFF.
+ * RAM: sold as 1 GB, but a RAM probe on a real SM-A300FU showed the upper
+ * part of 0x80000000-0xBFFFFFFF mirroring lower RAM, and the Samsung
+ * bootloader puts sec_log at 0xAFE00000 (the top of 768 MB). So only
+ * 0x80000000-0x9FFFFFFF is assumed (PcdSystemMemorySize = 512 MB, with the
+ * UEFI region at 0x98000000-0x9FFFFFFF), and the two 256 MB blocks above it
+ * are AddMemProbe: MemoryInitPeiLib adds each one only if RAM really
+ * answers there.
  *
  * Reserved regions, cross-checked against:
  *   - mainline msm8916-samsung-a2015-common.dtsi (msm8916-mainline 6.12.1):
@@ -20,8 +26,8 @@
  * 0x100000 MBA = 0x8CD00000 < 0x8D300000).
  *
  * The UEFI region (stacks + HOBs, PcdSystemMemoryUefiRegionSize = 128 MB)
- * sits at the top of PcdSystemMemorySize, i.e. 0xB8000000-0xBFFFFFFF, which
- * must stay inside the last "RAM Partition" below.
+ * sits at the top of PcdSystemMemorySize, i.e. 0x98000000-0x9FFFFFFF, which
+ * must stay inside a fixed (not probed) "RAM Partition" below.
  */
 
 #ifndef _DEVICE_MEMORY_MAP_A3ULTE_H_
@@ -66,8 +72,12 @@ static ARM_MEMORY_REGION_DESCRIPTOR_EX gDeviceMemoryDescriptorEx[] = {
     {"RAM Partition",     0x8D300000, 0x00D00000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK_XN},
     /* Scanout buffer: PcdMipiFrameBufferAddress, 540x960x4 = ~2 MB used */
     {"Display Reserved",  0x8E000000, 0x00800000, AddMem, MEM_RES, WRITE_THROUGH,MaxMem, WRITE_THROUGH},
-    /* Rest of the 1 GB. Top 128 MB (0xB8000000+) is the UEFI region. */
-    {"RAM Partition",     0x8E800000, 0x31800000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK_XN},
+    /* Up to 512 MB. Top 128 MB (0x98000000+) is the UEFI region. */
+    {"RAM Partition",     0x8E800000, 0x11800000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK_XN},
+    /* Only if present (see above). Samsung's sec_log/sec_dbg buffers at
+     * 0xAFE00000 only matter to Android. */
+    {"RAM Probe 512M",    0xA0000000, 0x10000000, AddMemProbe, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+    {"RAM Probe 768M",    0xB0000000, 0x10000000, AddMemProbe, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
 
     /* Terminator for MMU */
     {"Terminator", 0, 0, 0, 0, 0, 0, 0}};

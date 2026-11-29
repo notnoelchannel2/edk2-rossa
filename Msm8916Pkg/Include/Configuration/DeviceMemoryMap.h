@@ -14,7 +14,13 @@
       EFI_RESOURCE_ATTRIBUTE_WRITE_BACK_CACHEABLE |                            \
       EFI_RESOURCE_ATTRIBUTE_EXECUTION_PROTECTABLE
 
-typedef enum { NoHob, AddMem, AddDev, HobOnlyNoCacheSetting, MaxMem } DeviceMemoryAddHob;
+/*
+ * AddMemProbe: like AddMem, but only if RAM really answers at the start of
+ * the region (and does not just mirror lower RAM); otherwise the region is
+ * left out of the HOBs and the MMU map. For devices sold with different
+ * RAM sizes. Appended last: MaxMem is also used as a memory type in tables.
+ */
+typedef enum { NoHob, AddMem, AddDev, HobOnlyNoCacheSetting, MaxMem, AddMemProbe } DeviceMemoryAddHob;
 
 #define MEMORY_REGION_NAME_MAX_LENGTH 32
 

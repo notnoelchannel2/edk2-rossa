@@ -31,9 +31,11 @@
   GCC:*_*_AARCH64_CC_FLAGS = -DMSM8916_DEVICE_A3ULTE
 
 [PcdsFixedAtBuild.common]
-  # 1 GB at 0x80000000. The UEFI region (stacks/HOBs) is carved from the top
-  # of this, so it must not be larger than the real RAM.
-  gArmTokenSpaceGuid.PcdSystemMemorySize|0x40000000
+  # Guaranteed RAM only: 512 MB at 0x80000000. The UEFI region (stacks/HOBs)
+  # is carved from the top of this, so it must exist; with 1 GB here the
+  # firmware hung on its first stack access on a real A3. RAM above it is
+  # probed at boot (AddMemProbe in DeviceMemoryMapA3ulte.h).
+  gArmTokenSpaceGuid.PcdSystemMemorySize|0x20000000
 
   # Simple FrameBuffer (4.5" 540x960). The Samsung bootloader leaves the
   # AMOLED panel running in video mode (lk2nd keeps the continuous splash);

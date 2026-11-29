@@ -13,6 +13,7 @@
 *
 **/
 #include <PiPei.h>
+#include <Library/ArmLib.h>
 #include <Library/ArmMmuLib.h>
 #include <Library/ArmPlatformLib.h>
 #include <Library/DebugLib.h>
@@ -45,6 +46,47 @@ VOID InitMmu(IN ARM_MEMORY_REGION_DESCRIPTOR *MemoryTable)
   if (EFI_ERROR(Status)) {
     DEBUG((EFI_D_ERROR, "Error: Failed to enable MMU: %r\n", Status));
   }
+}
+
+/*
+ * Does RAM exist at Base? Runs before the MMU is on (no caches), so the
+ * accesses go straight to the DDR controller. Missing DDR ranks on MSM8916
+ * do not fault, they mirror lower RAM, so a pattern written at Base must
+ * read back and must not show up 256 MB, 512 MB, ... further down. The
+ * original contents are restored, which also undoes the write wherever it
+ * landed when the address is a mirror (it may be live PrePi memory).
+ */
+STATIC
+BOOLEAN
+MemoryRegionPresent (
+  IN UINT64  Base
+  )
+{
+  volatile UINT64 *Ptr   = (volatile UINT64 *)(UINTN)Base;
+  UINT64          Saved  = Ptr[0];
+  UINT64          Saved1 = Ptr[1];
+  UINT64          Pattern = 0x5AA5C33C0FF0F00FULL ^ Base;
+  BOOLEAN         Present;
+  UINT64          Lower;
+
+  Ptr[0] = Pattern;
+  Ptr[1] = ~Pattern;
+  ArmDataSynchronizationBarrier ();
+  Present = (Ptr[0] == Pattern) && (Ptr[1] == ~Pattern);
+
+  for (Lower = Base - SIZE_256MB;
+       Present && Lower >= FixedPcdGet64 (PcdSystemMemoryBase) && Lower < Base;
+       Lower -= SIZE_256MB) {
+    if (*(volatile UINT64 *)(UINTN)Lower == Pattern) {
+      Present = FALSE;
+    }
+  }
+
+  Ptr[0] = Saved;
+  Ptr[1] = Saved1;
+  ArmDataSynchronizationBarrier ();
+
+  return Present;
 }
 
 STATIC
@@ -91,6 +133,15 @@ MemoryPeim(IN EFI_PHYSICAL_ADDRESS UefiMemoryBase, IN UINT64 UefiMemorySize)
     switch (MemoryDescriptorEx->HobOption) {
     case AddMem:
     case AddDev:
+      AddHob(MemoryDescriptorEx);
+      break;
+    case AddMemProbe:
+      if (!MemoryRegionPresent(MemoryDescriptorEx->Address)) {
+        DEBUG((EFI_D_ERROR, "No RAM at 0x%lx, skipping \"%a\"\n",
+               MemoryDescriptorEx->Address, MemoryDescriptorEx->Name));
+        MemoryDescriptorEx++;
+        continue;
+      }
       AddHob(MemoryDescriptorEx);
       break;
     case NoHob:
