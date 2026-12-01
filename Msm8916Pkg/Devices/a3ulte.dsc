@@ -114,9 +114,9 @@
   # input (GCC_GP2 clock in Linux), held high (100%) by PlatformPeiLib
   gQcomTokenSpaceGuid.PcdMotorEnableGpio|76
   gQcomTokenSpaceGuid.PcdMotorPwmGpio|50
-  # Buzz once when PrePi starts: tells "firmware running, screen not
-  # updating" apart from "firmware never started" (-D NO_BOOT_BUZZ to drop)
-!ifndef NO_BOOT_BUZZ
+  # Buzz once when PrePi starts (sign of life while bringing up a new
+  # board). Off by default now that the A3 boots: -D BOOT_BUZZ to turn it on.
+!ifdef BOOT_BUZZ
   gQcomTokenSpaceGuid.PcdBootBuzz|TRUE
 !endif
 
